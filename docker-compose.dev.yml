@@ -1,0 +1,5 @@
+# Local development only: build the image from source instead of
+# pulling it from Docker Hub.
+services:
+  app:
+    build: ./app

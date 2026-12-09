@@ -1,5 +1,5 @@
-const {pool} = require ('pg');
-const pool = new pool({connectionstring: process.env.DATABASE_URL});
+const {Pool} = require ('pg');
+const pool = new Pool({connectionString: process.env.DATABASE_URL});
 
 async function init(retries = 10, delayMs = 2000) {
   for (let attempt = 1; attempt <= retries; attempt++) {
