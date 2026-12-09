@@ -1,0 +1,32 @@
+name: CI-CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+   test:
+     name: Test
+     runs-on: ubuntu-latest
+     defaults:
+       run:
+         working-directory: app
+     steps:
+      - name: Get code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Installing dependencies
+        run: npm ci
+
+      - name: run test
+        run: npm test       
+         
