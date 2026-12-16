@@ -33,9 +33,58 @@ jobs:
       - name: Run tests
         run: npm test
 
+  smoke-test:
+    name: Smoke test (Docker Compose)
+    needs: test                          # only if unit tests passed
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v6
+
+      - name: Start app + Postgres
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+
+      - name: Wait until /health says ok
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fs http://localhost:3000/health; then
+              echo " -> app is healthy"
+              exit 0
+            fi
+            echo "Waiting for the app... ($i/20)"
+            sleep 3
+          done
+          echo "App did not become healthy in 60 seconds"
+          exit 1
+
+      - name: Shorten a URL, follow the redirect, check the click count
+        run: |
+          CODE=$(curl -fs -X POST http://localhost:3000/shorten \
+            -H "Content-Type: application/json" \
+            -d '{"url": "https://example.com"}' | jq -r .code)
+          echo "Created code: $CODE"
+
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/$CODE)
+          echo "Redirect status: $STATUS"
+          test "$STATUS" = "302"
+
+          CLICKS=$(curl -fs http://localhost:3000/stats/$CODE | jq -r .clicks)
+          echo "Clicks: $CLICKS"
+          test "$CLICKS" = "1"
+
+      - name: Show container logs if something failed
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop and clean up
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
+
   build:
     name: Build & push image
-    needs: test                          # only if tests passed
+    needs: [test, smoke-test]            # only if both passed
     if: github.event_name == 'push'      
     runs-on: ubuntu-latest
     steps:
