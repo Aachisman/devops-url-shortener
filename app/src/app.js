@@ -17,7 +17,7 @@ function createApp(db) {
   const app = express();
   app.use(express.json());
 
-  // Health check — used by Docker, deploy.sh (rollback decision) and CI.
+    // Health check — used by the Docker HEALTHCHECK and CI.
   app.get('/health', async (req, res) => {
     try {
       await db.query('SELECT 1');

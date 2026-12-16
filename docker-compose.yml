@@ -1,5 +1,5 @@
-# Runs app + Postgres together. The SAME file is used on your laptop
-# and on the AWS server. ${VARIABLES} come from the .env file.
+# Runs app + Postgres together. The same file works on a laptop or
+# any server with Docker. ${VARIABLES} come from the .env file.
 
 services:
   db:
