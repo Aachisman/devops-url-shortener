@@ -4,6 +4,13 @@
 const express = require('express');
 const crypto = require('crypto');
 
+const UNIQUE_VIOLATION = '23505'; // Postgres error code for a duplicate key
+const MAX_CODE_ATTEMPTS = 3;
+
+function generateCode() {
+  return crypto.randomBytes(6).toString('base64url').slice(0, 7);
+}
+
 function isValidUrl(value) {
   try {
     const u = new URL(value);
@@ -33,12 +40,23 @@ function createApp(db) {
     if (!isValidUrl(url)) {
       return res.status(400).json({ error: 'Provide a valid http(s) url' });
     }
-    const code = crypto.randomBytes(6).toString('base64url').slice(0, 7);
-    await db.query('INSERT INTO links (code, url) VALUES ($1, $2)', [code, url]);
-    res.status(201).json({
-      code,
-      shortUrl: `${req.protocol}://${req.get('host')}/${code}`,
-    });
+
+    // A random code can (rarely) match one that already exists. The
+    // PRIMARY KEY rejects the duplicate with Postgres error 23505,
+    // so we try again with a new code, up to 3 times.
+    for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
+      const code = generateCode();
+      try {
+        await db.query('INSERT INTO links (code, url) VALUES ($1, $2)', [code, url]);
+        return res.status(201).json({
+          code,
+          shortUrl: `${req.protocol}://${req.get('host')}/${code}`,
+        });
+      } catch (err) {
+        if (err.code !== UNIQUE_VIOLATION) throw err; // a real error -> 500
+      }
+    }
+    res.status(500).json({ error: 'Could not create a unique code, please try again' });
   });
 
   // Stats: GET /stats/abc1234

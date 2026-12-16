@@ -52,6 +52,42 @@ describe('POST /shorten', () => {
   });
 });
 
+describe('POST /shorten when a code already exists', () => {
+  const duplicate = () => Object.assign(new Error('duplicate key'), { code: '23505' });
+
+  test('retries with a new code and succeeds', async () => {
+    let calls = 0;
+    const db = fakeDb(async () => {
+      calls++;
+      if (calls === 1) throw duplicate(); // first code is taken
+      return { rows: [] };
+    });
+    const res = await request(createApp(db))
+      .post('/shorten')
+      .send({ url: 'https://example.com' });
+    expect(res.status).toBe(201);
+    expect(db.query).toHaveBeenCalledTimes(2);
+  });
+
+  test('gives up after 3 attempts', async () => {
+    const db = fakeDb(async () => { throw duplicate(); });
+    const res = await request(createApp(db))
+      .post('/shorten')
+      .send({ url: 'https://example.com' });
+    expect(res.status).toBe(500);
+    expect(db.query).toHaveBeenCalledTimes(3);
+  });
+
+  test('does not retry other database errors', async () => {
+    const db = fakeDb(async () => { throw new Error('connection lost'); });
+    const res = await request(createApp(db))
+      .post('/shorten')
+      .send({ url: 'https://example.com' });
+    expect(res.status).toBe(500);
+    expect(db.query).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('GET /:code', () => {
   test('302 redirect when the code exists', async () => {
     const app = createApp(fakeDb(async () => ({ rows: [{ url: 'https://example.com' }] })));
