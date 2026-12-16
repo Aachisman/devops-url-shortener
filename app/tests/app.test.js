@@ -33,6 +33,8 @@ describe('GET /health', () => {
   });
 });
 
+
+
 describe('POST /shorten', () => {
   test('400 for an invalid url', async () => {
     const db = fakeDb(async () => ({ rows: [] }));
@@ -85,6 +87,21 @@ describe('POST /shorten when a code already exists', () => {
       .send({ url: 'https://example.com' });
     expect(res.status).toBe(500);
     expect(db.query).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /shorten rate limit', () => {
+  test('returns 429 after the limit is reached', async () => {
+    const db = fakeDb(async () => ({ rows: [] }));
+    const app = createApp(db, { shortenLimit: 2 });
+    const send = () => request(app).post('/shorten').send({ url: 'https://example.com' });
+
+    expect((await send()).status).toBe(201);
+    expect((await send()).status).toBe(201);
+    const res = await send();
+    expect(res.status).toBe(429);
+    expect(res.body.error).toMatch(/Too many/);
+    expect(db.query).toHaveBeenCalledTimes(2); // the blocked request never reached the DB
   });
 });
 

@@ -3,6 +3,7 @@
 // so tests can pass a fake database instead of real Postgres.
 const express = require('express');
 const crypto = require('crypto');
+const { rateLimit } = require('express-rate-limit');
 
 const UNIQUE_VIOLATION = '23505'; // Postgres error code for a duplicate key
 const MAX_CODE_ATTEMPTS = 3;
@@ -20,9 +21,20 @@ function isValidUrl(value) {
   }
 }
 
-function createApp(db) {
+function createApp(db, options = {}) {
   const app = express();
   app.use(express.json());
+
+  // Rate limit for creating links: each IP can create at most
+  // `shortenLimit` links per minute. Extra requests get 429.
+  // Stops one client from filling the database or spamming links.
+  const shortenLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: options.shortenLimit ?? 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many links created, please try again in a minute' },
+  });
 
     // Health check — used by the Docker HEALTHCHECK and CI.
   app.get('/health', async (req, res) => {
@@ -35,7 +47,7 @@ function createApp(db) {
   });
 
   // Create a short link: POST /shorten  {"url": "https://example.com"}
-  app.post('/shorten', async (req, res) => {
+  app.post('/shorten', shortenLimiter, async (req, res) => {
     const { url } = req.body || {};
     if (!isValidUrl(url)) {
       return res.status(400).json({ error: 'Provide a valid http(s) url' });
